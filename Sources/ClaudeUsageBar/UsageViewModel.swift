@@ -17,6 +17,9 @@ final class UsageViewModel: ObservableObject {
     private var lastPowerSummaryUpdate: Date?
     private let powerSummaryInterval: TimeInterval = 3600  // 1 hour
 
+    /// Called by StatusBarController to update the button title.
+    var onLabelChange: ((String) -> Void)?
+
     private var timer: Timer?
     private let pollInterval: TimeInterval = 120
     private var sleepObservers: [NSObjectProtocol] = []
@@ -84,12 +87,14 @@ final class UsageViewModel: ObservableObject {
                     self.lastUpdated = Date()
                     self.isLoading = false
                     self.updatePowerSummary()
+                    self.onLabelChange?(self.shortLabel)
                 }
             } catch {
                 await MainActor.run {
                     self.errorMessage = error.localizedDescription
                     self.isLoading = false
                     self.updatePowerSummary()
+                    self.onLabelChange?(self.shortLabel)
                 }
             }
         }
