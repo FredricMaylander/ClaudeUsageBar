@@ -94,7 +94,12 @@ enum CookieStore {
 
             var value = plaintext
             if value.isEmpty && !encBytes.isEmpty {
-                value = (try? CookieDecryptor.decrypt(encBytes)) ?? ""
+                do {
+                    value = try CookieDecryptor.decrypt(encBytes)
+                } catch {
+                    Diag.log("decrypt failed for '\(name)': \(error.localizedDescription)")
+                    value = ""
+                }
             }
 
             // Cookie values may be URL-encoded or quoted.
@@ -112,6 +117,7 @@ enum CookieStore {
             }
         }
 
+        Diag.log("cookies read: sessionKey=\(result.sessionKey?.isEmpty == false ? "present" : "empty"), orgId=\(result.orgId?.isEmpty == false ? "present" : "empty")")
         return result
     }
 

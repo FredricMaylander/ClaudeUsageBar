@@ -67,21 +67,40 @@ enum CookieDecryptor {
     }
 
     private static func fetchSafeStoragePassword() throws -> String {
-        let query: [String: Any] = [
-            kSecClass as String:            kSecClassGenericPassword,
-            kSecAttrService as String:      "Claude Safe Storage",
-            kSecAttrAccount as String:      "Claude",
-            kSecReturnData as String:       true,
-            kSecMatchLimit as String:       kSecMatchLimitOne
+        // Primary lookup: service + account, matching how Claude desktop stores
+        // its Safe Storage key. Fallback: service only, in case the account
+        // attribute differs across Claude versions (which would make the
+        // account-scoped query return errSecItemNotFound with no prompt).
+        let attempts: [(String, [String: Any])] = [
+            ("service+account", [
+                kSecClass as String:       kSecClassGenericPassword,
+                kSecAttrService as String: "Claude Safe Storage",
+                kSecAttrAccount as String: "Claude",
+                kSecReturnData as String:  true,
+                kSecMatchLimit as String:  kSecMatchLimitOne
+            ]),
+            ("service-only", [
+                kSecClass as String:       kSecClassGenericPassword,
+                kSecAttrService as String: "Claude Safe Storage",
+                kSecReturnData as String:  true,
+                kSecMatchLimit as String:  kSecMatchLimitOne
+            ])
         ]
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess,
-              let data = item as? Data,
-              let password = String(data: data, encoding: .utf8) else {
-            throw CookieDecryptorError.keychainDenied
+
+        var lastStatus: OSStatus = errSecItemNotFound
+        for (label, query) in attempts {
+            var item: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &item)
+            lastStatus = status
+            Diag.log("keychain lookup [\(label)] → OSStatus \(status)")
+            if status == errSecSuccess,
+               let data = item as? Data,
+               let password = String(data: data, encoding: .utf8) {
+                return password
+            }
         }
-        return password
+        Diag.log("keychain lookup failed, final OSStatus \(lastStatus)")
+        throw CookieDecryptorError.keychainDenied
     }
 
     private static func pbkdf2SHA1(password: String, salt: Data, iterations: Int, keyLength: Int) throws -> Data {
